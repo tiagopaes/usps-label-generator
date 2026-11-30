@@ -1,0 +1,63 @@
+# USPS Label Generator
+
+A four-hour take-home prototype for creating, storing, and reprinting USPS shipping labels through EasyPost. Built with Laravel 13, React with Inertia, MySQL, and Pest.
+
+> **Current status:** The Laravel starter kit, authentication, and local database setup are ready. The shipping-label flow described below is planned and has not been built yet.
+
+## Planned user flow
+
+1. Register or sign in with an email address and password.
+2. Enter a US sender address, US destination address, and package weight and dimensions.
+3. Select **Generate label**. The Laravel backend creates an EasyPost shipment, chooses the lowest-priced available USPS rate, and buys a test label.
+4. View or print the PDF immediately or retrieve it later from the signed-in user's label history.
+
+All EasyPost requests stay on the backend. A generated PDF will be saved on private application storage and served only after checking that the signed-in user owns the label.
+
+## Quick start
+
+Requirements: PHP 8.3+, Composer, Node.js and npm, and MySQL. An **EasyPost test API key** is needed to generate labels. Redis is optional; the example configuration uses MySQL for sessions and cache.
+
+```bash
+composer install
+npm ci
+cp .env.example .env
+php artisan key:generate
+```
+
+Create the application and test databases in MySQL:
+
+```sql
+CREATE DATABASE turno_take_home CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE turno_take_home_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Set `DB_HOST`, `DB_PORT`, `DB_USERNAME`, and `DB_PASSWORD` in `.env` for your MySQL instance. Set `EASYPOST_API_KEY` to a **test** key; never commit `.env`. The Pest configuration uses `turno_take_home_test` and inherits the MySQL connection credentials from `.env`.
+
+```bash
+php artisan migrate
+php artisan serve
+```
+
+In a second terminal, run `npm run dev`, then open the local URL printed by Artisan. Register an account to access the authenticated dashboard.
+
+To run the current tests and build the frontend:
+
+```bash
+php artisan test --compact
+npm run build
+```
+
+## Assumptions and scope
+
+- “User credentials” means the application's email/password login. The EasyPost key is one server-side application credential, never a user input.
+- Only domestic addresses in the 50 US states and Washington, DC are in scope. US territories and international shipments are excluded to avoid customs flows.
+- Package weight is entered in ounces; dimensions are entered in inches, matching EasyPost's parcel fields.
+- The user does not choose a carrier or service. The application filters EasyPost rates to USPS and selects the lowest price. If USPS returns no rate, no label is purchased.
+- Labels are generated with a test key. The prototype will not support production purchases. Delivery times, address verification, pickups, and refunds are outside the initial flow.
+- The label history shows only purchased labels owned by the signed-in user. The PDF is kept privately by the application rather than relying on an EasyPost file URL for later access.
+
+## What I would do next
+
+Add a quote-and-confirm step with USPS service selection before enabling production purchases; improve address verification and purchase recovery; move private label files to durable object storage for deployment; and add tracking updates and refund handling.
+
+Before submission, the starter GitHub Actions workflow also needs a MySQL service or an equivalent test-database setup. It currently assumes the starter configuration, while this project runs Pest against MySQL.
