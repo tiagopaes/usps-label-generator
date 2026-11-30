@@ -77,10 +77,11 @@ test('a missing PDF URL is recovered from the shipment without buying again', fu
 
 test('invalid and oversized PDFs stay unavailable while preserving purchase metadata', function () {
     $label = ShippingLabel::factory()->create(['label_path' => null]);
+    Http::fake(['https://example.test/label.pdf' => Http::sequence()
+        ->push('not a PDF')
+        ->push('%PDF-'.str_repeat('x', 10 * 1024 * 1024))]);
 
-    foreach (['not a PDF', '%PDF-'.str_repeat('x', 10 * 1024 * 1024)] as $bytes) {
-        Http::fake(['https://example.test/label.pdf' => Http::response($bytes)]);
-
+    for ($attempt = 0; $attempt < 2; $attempt++) {
         $this->actingAs($label->user)->get(route('shipping-labels.pdf', $label))->assertRedirect(route('dashboard'));
 
         expect($label->fresh()->status)->toBe('purchased')
