@@ -2,16 +2,16 @@
 
 A four-hour take-home prototype for creating, storing, and reprinting USPS shipping labels through EasyPost. Built with Laravel 13, React with Inertia, MySQL, and Pest.
 
-> **Current status:** The Laravel starter kit, authentication, and local database setup are ready. The shipping-label flow described below is planned and has not been built yet.
+The core flow is implemented and verified with one real EasyPost **test-mode** shipment and label. The label was stored as a one-page private PDF. No production postage was purchased.
 
-## Planned user flow
+## User flow
 
 1. Register or sign in with an email address and password.
 2. Enter a US sender address, US destination address, and package weight and dimensions.
-3. Select **Generate label**. The Laravel backend creates an EasyPost shipment, chooses the lowest-priced available USPS rate, and buys a test label.
+3. Select **Generate test label**. The Laravel backend creates an EasyPost shipment, chooses the lowest-priced available USPS rate in USD, and buys that rate only when EasyPost reports `mode: test`.
 4. View or print the PDF immediately or retrieve it later from the signed-in user's label history.
 
-All EasyPost requests stay on the backend. A generated PDF will be saved on private application storage and served only after checking that the signed-in user owns the label.
+All EasyPost requests stay on the backend. A generated PDF is saved on private application storage and served only after checking that the signed-in user owns the label. If PDF retrieval fails after purchase, the history offers a retry without repeating the buy request.
 
 ## Quick start
 
@@ -40,10 +40,12 @@ php artisan serve
 
 In a second terminal, run `npm run dev`, then open the local URL printed by Artisan. Register an account to access the authenticated dashboard.
 
-To run the current tests and build the frontend:
+To run the tests and frontend checks:
 
 ```bash
 php artisan test --compact
+npm run types:check
+npm run check
 npm run build
 ```
 
@@ -53,11 +55,13 @@ npm run build
 - Only domestic addresses in the 50 US states and Washington, DC are in scope. US territories and international shipments are excluded to avoid customs flows.
 - Package weight is entered in ounces; dimensions are entered in inches, matching EasyPost's parcel fields.
 - The user does not choose a carrier or service. The application filters EasyPost rates to USPS and selects the lowest price. If USPS returns no rate, no label is purchased.
-- Labels are generated with a test key. The prototype will not support production purchases. Delivery times, address verification, pickups, and refunds are outside the initial flow.
+- Labels require an EasyPost test key. The backend checks the returned shipment mode before buying; production-mode shipments are rejected. The label is void and cannot be used for mailing.
 - The label history shows only purchased labels owned by the signed-in user. The PDF is kept privately by the application rather than relying on an EasyPost file URL for later access.
+- A failed or uncertain buy leaves a pending record with its EasyPost shipment ID for investigation. The app never retries a buy automatically; pending records are excluded from normal history.
+- PDF downloads must use HTTPS, begin with `%PDF-`, and be no larger than 10 MB. A failed download does not erase purchase metadata.
 
 ## What I would do next
 
-Add a quote-and-confirm step with USPS service selection before enabling production purchases; improve address verification and purchase recovery; move private label files to durable object storage for deployment; and add tracking updates and refund handling.
+Add a quote-and-confirm step with USPS service selection before enabling production purchases. Reconcile uncertain purchases by querying EasyPost before allowing another attempt. Add address verification, move private PDFs to durable object storage for deployment, and add tracking updates and refund handling.
 
-Before submission, the starter GitHub Actions workflow also needs a MySQL service or an equivalent test-database setup. It currently assumes the starter configuration, while this project runs Pest against MySQL.
+The GitHub Actions workflow provisions MySQL and a separate test database. Local `.env` remains private. The demo uses synchronous provider calls and local private storage, which suit this take-home but need queueing and durable storage for production scale.
