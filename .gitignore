@@ -5,6 +5,7 @@
 /public/fonts-manifest.dev.json
 /public/hot
 /public/storage
+/docs/superpowers/
 /storage/*.key
 /storage/pail
 /resources/js/actions
