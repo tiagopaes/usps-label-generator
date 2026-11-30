@@ -9,6 +9,8 @@ class EasyPostClient
 {
     private const BASE_URL = 'https://api.easypost.com/v2/shipments';
 
+    public const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -36,7 +38,28 @@ class EasyPostClient
 
     public function downloadPdf(string $url): string
     {
-        return Http::connectTimeout(5)->timeout(20)->get($url)->throw()->body();
+        $response = Http::connectTimeout(5)->timeout(20)
+            ->withOptions(['stream' => true])
+            ->get($url)
+            ->throw();
+        $stream = $response->toPsrResponse()->getBody();
+        $bytes = '';
+
+        while (! $stream->eof()) {
+            $chunk = $stream->read(8192);
+
+            if ($chunk === '') {
+                throw new \UnexpectedValueException('The PDF response ended unexpectedly.');
+            }
+
+            $bytes .= $chunk;
+
+            if (strlen($bytes) > self::MAX_PDF_BYTES) {
+                throw new \UnexpectedValueException('The PDF is too large.');
+            }
+        }
+
+        return $bytes;
     }
 
     private function request(): PendingRequest

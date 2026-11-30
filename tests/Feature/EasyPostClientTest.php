@@ -43,3 +43,10 @@ test('throws on an unsuccessful provider response', function () {
 
     expect(fn () => (new EasyPostClient)->createShipment([]))->toThrow(RequestException::class);
 });
+
+test('stops reading a PDF response after the 10 MB limit', function () {
+    Http::fake(['https://example.test/large.pdf' => Http::response('%PDF-'.str_repeat('x', 10 * 1024 * 1024))]);
+
+    expect(fn () => (new EasyPostClient)->downloadPdf('https://example.test/large.pdf'))
+        ->toThrow(UnexpectedValueException::class);
+});
