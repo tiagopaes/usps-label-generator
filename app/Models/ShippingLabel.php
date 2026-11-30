@@ -28,6 +28,7 @@ class ShippingLabel extends Model
     /** @use HasFactory<ShippingLabelFactory> */
     use HasFactory;
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

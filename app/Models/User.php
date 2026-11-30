@@ -31,6 +31,7 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** @return HasMany<ShippingLabel, $this> */
     public function shippingLabels(): HasMany
     {
         return $this->hasMany(ShippingLabel::class);

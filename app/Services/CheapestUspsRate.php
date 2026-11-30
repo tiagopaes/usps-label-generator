@@ -18,9 +18,9 @@ class CheapestUspsRate
                 || ($rate['carrier'] ?? null) !== 'USPS'
                 || ($rate['currency'] ?? null) !== 'USD'
                 || ! is_string($rate['id'] ?? null)
-                || ($rate['id'] ?? '') === ''
+                || $rate['id'] === ''
                 || ! is_string($rate['service'] ?? null)
-                || ($rate['service'] ?? '') === ''
+                || $rate['service'] === ''
                 || ! is_string($rate['rate'] ?? null)
                 || ! preg_match('/\A\d{1,8}\.\d{2}\z/D', $rate['rate'])) {
                 continue;
