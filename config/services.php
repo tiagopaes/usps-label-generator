@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'easypost' => [
+        'key' => env('EASYPOST_API_KEY'),
+    ],
+
 ];
