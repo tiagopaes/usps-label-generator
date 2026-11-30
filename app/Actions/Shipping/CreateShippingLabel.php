@@ -6,6 +6,8 @@ use App\Models\ShippingLabel;
 use App\Models\User;
 use App\Services\CheapestUspsRate;
 use App\Services\EasyPostClient;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Validation\ValidationException;
 
 class CreateShippingLabel
@@ -13,6 +15,7 @@ class CreateShippingLabel
     public function __construct(
         private readonly EasyPostClient $easyPost,
         private readonly CheapestUspsRate $cheapestRate,
+        private readonly EnsureLabelPdf $ensurePdf,
     ) {}
 
     /** @param array<string, mixed> $input */
@@ -61,6 +64,12 @@ class CreateShippingLabel
             'tracking_code' => $bought['tracking_code'] ?? null,
             'label_url' => $bought['postage_label']['label_url'] ?? null,
         ]);
+
+        try {
+            $this->ensurePdf->handle($label);
+        } catch (ConnectionException|RequestException|\UnexpectedValueException) {
+            // The purchase is confirmed and can be downloaded later without buying again.
+        }
 
         return $label;
     }

@@ -8,6 +8,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property array<string, mixed> $from_address
+ * @property array<string, mixed> $to_address
+ * @property array<string, mixed> $parcel
+ */
 #[Fillable([
     'user_id',
     'easypost_shipment_id',

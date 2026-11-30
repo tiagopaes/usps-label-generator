@@ -4,6 +4,7 @@ use App\Models\ShippingLabel;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 function validShippingLabelInput(): array
 {
@@ -29,6 +30,7 @@ function fakeShipment(array $overrides = []): array
 beforeEach(function () {
     config()->set('services.easypost.key', 'EZTK_fake_test_key');
     Http::preventStrayRequests();
+    Storage::fake('local');
 });
 
 test('guests cannot create a label', function () {
@@ -60,6 +62,7 @@ test('ignores a forged country and always sends US addresses', function () {
             'id' => 'shp_test_123', 'mode' => 'test', 'tracking_code' => 'EZ123',
             'postage_label' => ['label_url' => 'https://example.test/label.pdf'],
         ]),
+        'https://example.test/label.pdf' => Http::response('%PDF-1.4 example bytes'),
     ]);
     $input = validShippingLabelInput();
     $input['from']['country'] = 'CA';
@@ -81,6 +84,7 @@ test('buys the cheapest USPS rate and saves an owned purchase', function () {
             'id' => 'shp_test_123', 'mode' => 'test', 'tracking_code' => 'EZ123',
             'postage_label' => ['label_url' => 'https://example.test/label.pdf'],
         ]),
+        'https://example.test/label.pdf' => Http::response('%PDF-1.4 example bytes'),
     ]);
     $user = User::factory()->create();
 
@@ -89,7 +93,7 @@ test('buys the cheapest USPS rate and saves an owned purchase', function () {
 
     $label = ShippingLabel::sole();
     expect($label->user_id)->toBe($user->id)
-        ->and($label->status)->toBe('purchased')
+        ->and($label->status)->toBe('ready')
         ->and($label->easypost_shipment_id)->toBe('shp_test_123')
         ->and($label->easypost_rate_id)->toBe('rate_usps')
         ->and($label->service)->toBe('GroundAdvantage')
@@ -107,6 +111,26 @@ test('never buys a production shipment', function () {
 
     $this->assertDatabaseCount('shipping_labels', 0);
     Http::assertSentCount(1);
+});
+
+test('a PDF download failure preserves a purchased label for later recovery', function () {
+    Http::fake([
+        'https://api.easypost.com/v2/shipments' => Http::response(fakeShipment()),
+        'https://api.easypost.com/v2/shipments/shp_test_123/buy' => Http::response([
+            'id' => 'shp_test_123', 'mode' => 'test', 'tracking_code' => 'EZ123',
+            'postage_label' => ['label_url' => 'https://example.test/label.pdf'],
+        ]),
+        'https://example.test/label.pdf' => Http::response('unavailable', 503),
+    ]);
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('shipping-labels.store'), validShippingLabelInput())
+        ->assertRedirect(route('dashboard'));
+
+    $label = ShippingLabel::sole();
+    expect($label->status)->toBe('purchased')
+        ->and($label->label_url)->toBe('https://example.test/label.pdf')
+        ->and($label->label_path)->toBeNull();
 });
 
 test('does not buy when no eligible USPS rate exists', function () {
