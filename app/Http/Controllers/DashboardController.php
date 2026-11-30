@@ -23,7 +23,6 @@ class DashboardController extends Controller
                 'trackingCode' => $label->tracking_code,
                 'status' => $label->status,
                 'createdAt' => $label->created_at->toIso8601String(),
-                'pdfUrl' => route('shipping-labels.pdf', $label),
             ]);
 
         return Inertia::render('dashboard', ['labels' => $labels]);
