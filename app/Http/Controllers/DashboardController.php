@@ -13,8 +13,9 @@ class DashboardController extends Controller
         $labels = $request->user()->shippingLabels()
             ->whereIn('status', ['purchased', 'ready'])
             ->latest()
-            ->get()
-            ->map(fn ($label) => [
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->through(fn ($label) => [
                 'id' => $label->id,
                 'recipient' => $label->to_address['name'],
                 'service' => $label->service,

@@ -9,9 +9,9 @@ The core flow is implemented and verified with one real EasyPost **test-mode** s
 1. Register or sign in with an email address and password.
 2. Enter a US sender address, US destination address, and package weight and dimensions.
 3. Select **Generate test label**. The Laravel backend creates an EasyPost shipment, chooses the lowest-priced available USPS rate in USD, and buys that rate only when EasyPost reports `mode: test`.
-4. View or print the PDF immediately or retrieve it later from the signed-in user's label history.
+4. View or print the PDF immediately or retrieve it later from the signed-in user's paginated label history (10 labels per page).
 
-All EasyPost requests stay on the backend. A generated PDF is saved on private application storage and served only after checking that the signed-in user owns the label. If PDF retrieval fails after purchase, the history offers a retry without repeating the buy request.
+All EasyPost requests stay on the backend. A generated PDF is saved on private application storage and served only after checking that the signed-in user owns the label. Another user receives a 404 for that PDF. If PDF retrieval fails after purchase, the history offers a retry without repeating the buy request.
 
 ## Quick start
 

@@ -1,4 +1,4 @@
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { ArrowUpRight, PackageCheck, Printer, Truck } from 'lucide-react';
 import {
     pdf,
@@ -21,8 +21,17 @@ type ShippingLabel = {
     createdAt: string;
 };
 
+type PaginatedLabels = {
+    data: ShippingLabel[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+};
+
 type PageProps = {
-    labels: ShippingLabel[];
+    labels: PaginatedLabels;
     flash?: { success?: string };
     errors: Record<string, string>;
 };
@@ -102,7 +111,7 @@ function AddressFields({
     );
 }
 
-export default function Dashboard({ labels }: { labels: ShippingLabel[] }) {
+export default function Dashboard({ labels }: { labels: PaginatedLabels }) {
     const { flash, errors: pageErrors } = usePage<PageProps>().props;
 
     return (
@@ -292,7 +301,7 @@ export default function Dashboard({ labels }: { labels: ShippingLabel[] }) {
                                 </p>
                             </div>
                         </div>
-                        {labels.length === 0 ? (
+                        {labels.data.length === 0 ? (
                             <div className="rounded-lg border border-dashed border-border px-5 py-10 text-center">
                                 <PackageCheck className="mx-auto mb-3 size-7 text-muted-foreground" />
                                 <p className="font-medium">No labels yet</p>
@@ -302,7 +311,7 @@ export default function Dashboard({ labels }: { labels: ShippingLabel[] }) {
                             </div>
                         ) : (
                             <ol className="space-y-3">
-                                {labels.map((label) => (
+                                {labels.data.map((label) => (
                                     <li
                                         key={label.id}
                                         className="rounded-lg border border-border p-4"
@@ -367,6 +376,41 @@ export default function Dashboard({ labels }: { labels: ShippingLabel[] }) {
                                     </li>
                                 ))}
                             </ol>
+                        )}
+                        {labels.last_page > 1 && (
+                            <nav
+                                aria-label="Label history pages"
+                                className="mt-6 flex items-center justify-between gap-3 border-t border-border pt-4 text-sm"
+                            >
+                                {labels.prev_page_url ? (
+                                    <Link
+                                        href={labels.prev_page_url}
+                                        preserveScroll
+                                        preserveState
+                                        className="font-medium text-primary hover:underline"
+                                    >
+                                        Previous
+                                    </Link>
+                                ) : (
+                                    <span />
+                                )}
+                                <span className="text-muted-foreground">
+                                    Page {labels.current_page} of{' '}
+                                    {labels.last_page}
+                                </span>
+                                {labels.next_page_url ? (
+                                    <Link
+                                        href={labels.next_page_url}
+                                        preserveScroll
+                                        preserveState
+                                        className="font-medium text-primary hover:underline"
+                                    >
+                                        Next
+                                    </Link>
+                                ) : (
+                                    <span />
+                                )}
+                            </nav>
                         )}
                     </section>
                 </div>

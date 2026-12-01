@@ -98,9 +98,34 @@ test('dashboard history contains only the current users purchased labels newest 
 
     $this->actingAs($user)->get(route('dashboard'))
         ->assertInertia(fn (Assert $page) => $page->component('dashboard')
-            ->has('labels', 2)
-            ->where('labels.0.id', $newer->id)
-            ->where('labels.1.id', $older->id)
-            ->missing('labels.0.label_url')
-            ->missing('labels.0.label_path'));
+            ->has('labels.data', 2)
+            ->where('labels.data.0.id', $newer->id)
+            ->where('labels.data.1.id', $older->id)
+            ->missing('labels.data.0.label_url')
+            ->missing('labels.data.0.label_path'));
+});
+
+test('dashboard history paginates only the signed-in users purchased labels', function () {
+    $user = User::factory()->create();
+    $createdAt = now()->startOfSecond();
+    $labels = collect(range(1, 12))->map(fn () => ShippingLabel::factory()->for($user)->create([
+        'created_at' => $createdAt,
+    ]));
+    ShippingLabel::factory()->for($user)->create(['status' => 'pending_purchase']);
+    ShippingLabel::factory()->create();
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page->component('dashboard')
+            ->has('labels.data', 10)
+            ->where('labels.data.0.id', $labels[11]->id)
+            ->where('labels.current_page', 1)
+            ->where('labels.last_page', 2)
+            ->where('labels.total', 12));
+
+    $this->actingAs($user)->get(route('dashboard', ['page' => 2]))
+        ->assertInertia(fn (Assert $page) => $page->component('dashboard')
+            ->has('labels.data', 2)
+            ->where('labels.data.0.id', $labels[1]->id)
+            ->where('labels.current_page', 2)
+            ->where('labels.total', 12));
 });
