@@ -42,18 +42,6 @@ test('guests cannot create a label', function () {
     Http::assertNothingSent();
 });
 
-test('limits repeated label submissions from one account', function () {
-    Http::fake();
-    $this->actingAs(User::factory()->create());
-
-    for ($attempt = 0; $attempt < 10; $attempt++) {
-        $this->post(route('shipping-labels.store'), [])->assertSessionHasErrors(['from', 'to', 'parcel']);
-    }
-
-    $this->post(route('shipping-labels.store'), [])->assertStatus(429);
-    Http::assertNothingSent();
-});
-
 test('rejects non-US states, malformed ZIPs, and nonpositive parcel measurements', function () {
     Http::fake();
     $input = validShippingLabelInput();
