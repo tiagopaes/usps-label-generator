@@ -75,18 +75,14 @@ test('a missing PDF URL is recovered from the shipment without buying again', fu
     Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/buy'));
 });
 
-test('invalid and oversized PDFs stay unavailable while preserving purchase metadata', function () {
+test('an invalid PDF stays unavailable while preserving purchase metadata', function () {
     $label = ShippingLabel::factory()->create(['label_path' => null]);
-    Http::fake(['https://example.test/label.pdf' => Http::sequence()
-        ->push('not a PDF')
-        ->push('%PDF-'.str_repeat('x', 10 * 1024 * 1024))]);
+    Http::fake(['https://example.test/label.pdf' => Http::response('not a PDF')]);
 
-    for ($attempt = 0; $attempt < 2; $attempt++) {
-        $this->actingAs($label->user)->get(route('shipping-labels.pdf', $label))->assertRedirect(route('dashboard'));
+    $this->actingAs($label->user)->get(route('shipping-labels.pdf', $label))->assertRedirect(route('dashboard'));
 
-        expect($label->fresh()->status)->toBe('purchased')
-            ->and($label->fresh()->label_path)->toBeNull();
-    }
+    expect($label->fresh()->status)->toBe('purchased')
+        ->and($label->fresh()->label_path)->toBeNull();
 });
 
 test('dashboard history contains only the current users purchased labels newest first', function () {

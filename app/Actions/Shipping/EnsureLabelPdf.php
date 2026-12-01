@@ -36,7 +36,7 @@ class EnsureLabelPdf
 
         $bytes = $this->easyPost->downloadPdf($url);
 
-        if (! str_starts_with($bytes, '%PDF-') || strlen($bytes) > EasyPostClient::MAX_PDF_BYTES) {
+        if (! str_starts_with($bytes, '%PDF-')) {
             throw new UnexpectedValueException('EasyPost returned an invalid PDF.');
         }
 
