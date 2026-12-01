@@ -67,6 +67,6 @@ npm run build
 - Add a quote-and-confirm step with USPS service selection before enabling production purchases.
 - Reconcile uncertain purchases by querying EasyPost, recover abandoned attempts after process failures, and expose their status to users or support staff.
 - Handle EasyPost outages and API errors with clear feedback and a deliberate retry policy. Add account-wide rate limiting and appropriate handling of EasyPost HTTP 429 responses.
-- Abstract the EasyPost API integration and generalize stored provider identifiers so a backup shipping API can be added if needed.
+- Abstract the EasyPost API integration and generalize stored provider identifiers so the app can switch providers or add a backup API if needed.
 - Recover the same shipping intention across tabs and devices if the product needs that guarantee.
 - Add address verification, move private PDFs to durable object storage, use background jobs for provider calls, and add tracking updates and refund handling.
