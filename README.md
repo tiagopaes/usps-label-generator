@@ -60,10 +60,12 @@ npm run build
 - Each form submission uses a UUID kept in the same tab's `sessionStorage` until the browser receives success. A refresh followed by the same form submission reuses it. MySQL reserves `(user_id, idempotency_key)` before calling EasyPost, so a repeated request with that key cannot start a second shipment or purchase. A completed replay returns the existing label; an in-progress or uncertain replay does not purchase again. Reusing a key with different shipment details is rejected.
 - The browser generates a new key when the form details change or after it receives success. This deliberately treats a changed form as a new intention. Closing the tab, using another tab or device, or losing browser storage may also produce a new key; these cases are outside the prototype's idempotency guarantee. The database, rather than browser storage, enforces uniqueness for a key.
 - A failed quote keeps its key reserved; changing the form creates a new attempt. If shipment creation times out, the attempt stays reserved because EasyPost may have created a shipment without returning its ID. A failed or uncertain buy keeps its attempt and a pending label with the EasyPost shipment ID for investigation. The app never retries either operation with the same key automatically; pending records are excluded from normal history.
-- PDF downloads must use HTTPS, begin with `%PDF-`, and be no larger than 10 MB. A failed download does not erase purchase metadata.
+- PDF downloads must use HTTPS and begin with `%PDF-`. A failed download does not erase purchase metadata.
 
 ## What I would do next
 
-Add a quote-and-confirm step with USPS service selection before enabling production purchases. Reconcile uncertain purchases by querying EasyPost and recover abandoned attempts after process failures; expose their status to users or support staff. Recover the same intention across tabs and devices if needed. Add account-wide EasyPost rate limiting and deliberate handling of HTTP 429 and other provider errors. Add address verification, move private PDFs to durable object storage for deployment, and add tracking updates and refund handling.
-
-The GitHub Actions workflow provisions MySQL and a separate test database. Local `.env` remains private. The demo uses synchronous provider calls and local private storage, which suit this take-home but need queueing and durable storage for production scale.
+- Add a quote-and-confirm step with USPS service selection before enabling production purchases.
+- Reconcile uncertain purchases by querying EasyPost, recover abandoned attempts after process failures, and expose their status to users or support staff.
+- Handle EasyPost outages and API errors with clear feedback and a deliberate retry policy. Add account-wide rate limiting and appropriate handling of EasyPost HTTP 429 responses.
+- Recover the same shipping intention across tabs and devices if the product needs that guarantee.
+- Add address verification, move private PDFs to durable object storage, use background jobs for provider calls, and add tracking updates and refund handling.
