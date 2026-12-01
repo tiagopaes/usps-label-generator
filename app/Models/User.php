@@ -37,6 +37,12 @@ class User extends Authenticatable
         return $this->hasMany(ShippingLabel::class);
     }
 
+    /** @return HasMany<ShippingLabelAttempt, $this> */
+    public function shippingLabelAttempts(): HasMany
+    {
+        return $this->hasMany(ShippingLabelAttempt::class);
+    }
+
     /**
      * Get the attributes that should be cast.
      *

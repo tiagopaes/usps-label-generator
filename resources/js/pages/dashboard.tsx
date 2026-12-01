@@ -27,6 +27,36 @@ type PageProps = {
     errors: Record<string, string>;
 };
 
+const labelAttemptStorageKey = 'usps-label-attempt';
+
+function idempotencyKeyFor(data: Record<string, unknown>): string {
+    const payload = JSON.stringify(data);
+    const stored = sessionStorage.getItem(labelAttemptStorageKey);
+
+    if (stored) {
+        try {
+            const previous = JSON.parse(stored) as {
+                key?: string;
+                payload?: string;
+            };
+
+            if (previous.payload === payload && previous.key) {
+                return previous.key;
+            }
+        } catch {
+            // An invalid browser entry is replaced with a fresh attempt.
+        }
+    }
+
+    const key = crypto.randomUUID();
+    sessionStorage.setItem(
+        labelAttemptStorageKey,
+        JSON.stringify({ key, payload }),
+    );
+
+    return key;
+}
+
 function AddressFields({
     title,
     prefix,
@@ -140,6 +170,15 @@ export default function Dashboard({ labels }: { labels: ShippingLabel[] }) {
                         </div>
                         <Form
                             {...store.form()}
+                            transform={(data) => ({
+                                ...data,
+                                idempotency_key: idempotencyKeyFor(data),
+                            })}
+                            onSuccess={() => {
+                                sessionStorage.removeItem(
+                                    labelAttemptStorageKey,
+                                );
+                            }}
                             resetOnSuccess
                             className="space-y-7"
                         >

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Storage;
 function validShippingLabelInput(): array
 {
     return [
+        'idempotency_key' => 'e47d3c77-4511-4af4-9bdb-0c654be4561d',
         'from' => ['name' => 'Sender', 'street1' => '1 Market St', 'city' => 'San Francisco', 'state' => 'CA', 'zip' => '94105'],
         'to' => ['name' => 'Recipient', 'street1' => '350 5th Ave', 'city' => 'New York', 'state' => 'NY', 'zip' => '10118'],
         'parcel' => ['weight' => '16', 'length' => '12', 'width' => '9', 'height' => '3'],
@@ -188,4 +189,150 @@ test('a failed buy keeps a pending record and is never retried automatically', f
     expect($label->status)->toBe('pending_purchase')
         ->and($label->easypost_shipment_id)->toBe('shp_test_123');
     expect($buyAttempts)->toBe(1);
+});
+
+test('the same submission key returns the purchased label without another EasyPost call', function () {
+    Http::fake([
+        'https://api.easypost.com/v2/shipments' => Http::response(fakeShipment(), 201),
+        'https://api.easypost.com/v2/shipments/shp_test_123/buy' => Http::response([
+            'id' => 'shp_test_123', 'mode' => 'test', 'tracking_code' => 'EZ123',
+            'postage_label' => ['label_url' => 'https://example.test/label.pdf'],
+        ]),
+        'https://example.test/label.pdf' => Http::response('%PDF-1.4 example bytes'),
+    ]);
+    $this->actingAs(User::factory()->create());
+    $input = validShippingLabelInput();
+
+    $this->post(route('shipping-labels.store'), $input)->assertRedirect(route('dashboard'));
+    $this->post(route('shipping-labels.store'), $input)->assertRedirect(route('dashboard'));
+
+    $this->assertDatabaseCount('shipping_labels', 1);
+    $this->assertDatabaseCount('shipping_label_attempts', 1);
+    Http::assertSentCount(3);
+});
+
+test('a duplicate arriving during shipment creation does not start another provider call', function () {
+    $input = validShippingLabelInput();
+    $duplicateWasRejected = false;
+    Http::fake([
+        'https://api.easypost.com/v2/shipments' => function () use ($input, &$duplicateWasRejected) {
+            $this->post(route('shipping-labels.store'), $input)->assertSessionHasErrors('shipping_label');
+            $duplicateWasRejected = true;
+
+            return Http::response(fakeShipment(), 201);
+        },
+        'https://api.easypost.com/v2/shipments/shp_test_123/buy' => Http::response([
+            'id' => 'shp_test_123', 'mode' => 'test', 'tracking_code' => 'EZ123',
+            'postage_label' => ['label_url' => 'https://example.test/label.pdf'],
+        ]),
+        'https://example.test/label.pdf' => Http::response('%PDF-1.4 example bytes'),
+    ]);
+    $this->actingAs(User::factory()->create());
+
+    $this->post(route('shipping-labels.store'), $input)->assertRedirect(route('dashboard'));
+
+    expect($duplicateWasRejected)->toBeTrue();
+    $this->assertDatabaseCount('shipping_labels', 1);
+    Http::assertSentCount(3);
+});
+
+test('the same submission key cannot be reused with different shipment details', function () {
+    Http::fake([
+        'https://api.easypost.com/v2/shipments' => Http::response(fakeShipment()),
+        'https://api.easypost.com/v2/shipments/shp_test_123/buy' => Http::response([
+            'id' => 'shp_test_123', 'mode' => 'test', 'tracking_code' => 'EZ123',
+            'postage_label' => ['label_url' => 'https://example.test/label.pdf'],
+        ]),
+        'https://example.test/label.pdf' => Http::response('%PDF-1.4 example bytes'),
+    ]);
+    $this->actingAs(User::factory()->create());
+    $input = validShippingLabelInput();
+
+    $this->post(route('shipping-labels.store'), $input)->assertRedirect(route('dashboard'));
+    $input['to']['zip'] = '10001';
+    $this->post(route('shipping-labels.store'), $input)->assertSessionHasErrors('shipping_label');
+
+    $this->assertDatabaseCount('shipping_labels', 1);
+    Http::assertSentCount(3);
+});
+
+test('a repeated pending submission does not create or buy another shipment', function () {
+    $buyAttempts = 0;
+    Http::fake([
+        'https://api.easypost.com/v2/shipments' => Http::response(fakeShipment()),
+        'https://api.easypost.com/v2/shipments/shp_test_123/buy' => function () use (&$buyAttempts) {
+            $buyAttempts++;
+
+            throw new ConnectionException('timeout');
+        },
+    ]);
+    $this->actingAs(User::factory()->create());
+    $input = validShippingLabelInput();
+
+    $this->post(route('shipping-labels.store'), $input)->assertSessionHasErrors('shipping_label');
+    $this->post(route('shipping-labels.store'), $input)->assertSessionHasErrors('shipping_label');
+
+    $this->assertDatabaseCount('shipping_labels', 1);
+    $this->assertDatabaseHas('shipping_label_attempts', ['status' => 'pending_purchase']);
+    expect($buyAttempts)->toBe(1);
+    Http::assertSentCount(1);
+});
+
+test('a creation timeout keeps its key reserved instead of creating another shipment', function () {
+    $createAttempts = 0;
+    Http::fake([
+        'https://api.easypost.com/v2/shipments' => function () use (&$createAttempts) {
+            $createAttempts++;
+
+            throw new ConnectionException('timeout');
+        },
+    ]);
+    $this->actingAs(User::factory()->create());
+    $input = validShippingLabelInput();
+
+    $this->post(route('shipping-labels.store'), $input)->assertSessionHasErrors('shipping_label');
+    $this->post(route('shipping-labels.store'), $input)->assertSessionHasErrors('shipping_label');
+
+    expect($createAttempts)->toBe(1);
+    $this->assertDatabaseHas('shipping_label_attempts', ['status' => 'creation_unknown']);
+    $this->assertDatabaseCount('shipping_labels', 0);
+});
+
+test('a failed quote keeps its key reserved while corrected details use a new key', function () {
+    Http::fake([
+        'https://api.easypost.com/v2/shipments' => Http::sequence()
+            ->push(fakeShipment(['rates' => []]))
+            ->push(fakeShipment(['id' => 'shp_test_456'])),
+        'https://api.easypost.com/v2/shipments/shp_test_456/buy' => Http::response([
+            'id' => 'shp_test_456', 'mode' => 'test', 'tracking_code' => 'EZ456',
+            'postage_label' => ['label_url' => 'https://example.test/label.pdf'],
+        ]),
+        'https://example.test/label.pdf' => Http::response('%PDF-1.4 example bytes'),
+    ]);
+    $this->actingAs(User::factory()->create());
+    $input = validShippingLabelInput();
+
+    $this->post(route('shipping-labels.store'), $input)->assertSessionHasErrors('shipping_label');
+    $this->assertDatabaseHas('shipping_label_attempts', ['status' => 'failed']);
+    $this->post(route('shipping-labels.store'), $input)->assertSessionHasErrors('shipping_label');
+
+    $input['parcel']['weight'] = '20';
+    $input['idempotency_key'] = '5b6ac0de-484e-4684-a191-9454f49c8d6d';
+    $this->post(route('shipping-labels.store'), $input)->assertRedirect(route('dashboard'));
+
+    $this->assertDatabaseCount('shipping_labels', 1);
+    $this->assertDatabaseCount('shipping_label_attempts', 2);
+    Http::assertSentCount(4);
+});
+
+test('a submission requires a valid idempotency key', function () {
+    Http::fake();
+    $input = validShippingLabelInput();
+    unset($input['idempotency_key']);
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('shipping-labels.store'), $input)
+        ->assertSessionHasErrors('idempotency_key');
+
+    Http::assertNothingSent();
 });

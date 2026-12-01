@@ -18,6 +18,7 @@ class StoreShippingLabelRequest extends FormRequest
         ];
 
         $rules = [
+            'idempotency_key' => ['required', 'uuid:4'],
             'from' => ['required', 'array'],
             'to' => ['required', 'array'],
             'parcel' => ['required', 'array'],
